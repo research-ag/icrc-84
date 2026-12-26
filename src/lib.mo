@@ -34,6 +34,10 @@ module {
   ///
   /// Traps if the Blob representation of `p` is longer than 29 bytes.
   /// All valid IC principals satisfy this bound.
+  ///
+  /// The management canister `aaaaa-aa` has an empty principal. Its result
+  /// is all zeros, which is the default subaccount, and `toPrincipal`
+  /// returns `null` for it.
   public func toSubaccount(p : Principal) : Subaccount {
     let bytes = p.toBlob().toArray();
     let size = bytes.size();
@@ -63,8 +67,8 @@ module {
   ///
   /// Returns `?Principal` reconstructed from the embedded payload, or
   /// `null` when the blob does not match the expected layout (i.e. it is
-  /// all zeros, or the length byte is inconsistent with the position of
-  /// the payload).
+  /// all zeros, the length byte is greater than 29, or the length byte is
+  /// inconsistent with the position of the payload).
   ///
   /// Traps if `subaccount` is not exactly 32 bytes long.
   public func toPrincipal(subaccount : Subaccount) : ?Principal {
@@ -81,7 +85,7 @@ module {
       (i + 1, bytes[i].toNat());
     };
 
-    if (start + size != 32) return null;
+    if (size > 29 or start + size != 32) return null;
     Array.tabulate(size, func(i : Nat) : Nat8 = bytes[start + i]).toBlob()
     |> ?Principal.fromBlob(_);
   };
