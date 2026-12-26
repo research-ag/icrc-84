@@ -16,12 +16,15 @@ jobs:
       - name: Make sure moc is installed
         run: mops toolchain bin moc || mops toolchain use moc latest
 
+      - name: Check that there are no compiler warnings
+        run: mops check --locked $(git ls-files 'src/*.mo' 'test/*.mo') -- -Werror
+
       - name: Run mops tests
         run: mops test --locked
 
       - name: Build example actor
         working-directory: example
-        run: $(mops toolchain bin moc) $(mops sources) actor.mo --idl
+        run: $(mops toolchain bin moc) $(mops sources) -Werror actor.mo --idl
 
       - name: Get didc
         # Pinned: candid's "latest" release can be a candid_ui-only release without didc.
