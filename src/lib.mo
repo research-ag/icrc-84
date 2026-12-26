@@ -122,7 +122,8 @@ module {
   ///
   /// On success (`#Ok`):
   /// - `deposit_inc`: incremental deposit amount detected since the last
-  ///   known tracked deposit balance. Zero if no new deposit was found.
+  ///   known tracked deposit balance. Zero if no new deposit was found, or
+  ///   if the balance is not greater than the `deposit_fee`.
   /// - `credit_inc`: incremental credit applied to the caller as a result
   ///   of this call. May be smaller than `deposit_inc` because of
   ///   `deposit_fee`, but does not have to be.
@@ -154,12 +155,15 @@ module {
   /// Argument record of `icrc84_deposit` (allowance-based deposit).
   ///
   /// - `token`: ICRC-1 ledger principal of the token being deposited.
-  /// - `amount`: amount to draw from the allowance into the service.
-  ///   Any underlying ledger transfer fee is charged on top, on the
-  ///   `from` account's side.
+  /// - `amount`: amount to credit to the caller. The `from` account pays
+  ///   `amount + allowance_fee` in total, which includes the transfer fee
+  ///   of the ledger. The allowance must be at least that high.
   /// - `from`: ICRC-1 account from which the funds are drawn. The spender of
   ///   the allowance must be the service canister's account with
-  ///   subaccount `toSubaccount(caller)`
+  ///   subaccount `toSubaccount(caller)`. The `subaccount` in `from`, if
+  ///   present, must be exactly 32 bytes long; otherwise the service
+  ///   rejects the call with the async error `canister_reject` and message
+  ///   `"InvalidSubaccount"`.
   /// - `expected_fee`: must equal the current `allowance_fee` from the
   ///   token's `TokenInfo`; otherwise the call returns
   ///   `#Err(#BadFee)`. Pass `null` to skip the check.
@@ -176,13 +180,13 @@ module {
   /// - `txid`: transaction id on the underlying ICRC-1 ledger of the
   ///   transfer that drew the funds.
   /// - `credit_inc`: incremental credit applied to the caller as a
-  ///   result of this call.
+  ///   result of this call. Equal to the requested `amount`.
   /// - `credit`: absolute credit balance after `credit_inc` has been
   ///   applied.
   ///
-  /// On failure (`#Err`):
-  /// - `#AmountBelowMinimum`: `amount` is not strictly greater than the
-  ///   sum of fees that would be deducted.
+  /// On failure (`#Err`), no tokens were moved and the credit is unchanged:
+  /// - `#AmountBelowMinimum`: `amount` is zero or below a minimum set by
+  ///   the service.
   /// - `#CallLedgerError`: the inter-canister call to the ICRC-2 ledger
   ///   failed entirely (e.g. the ledger does not support ICRC-2, or the
   ///   call trapped); `message` describes the async error.
@@ -191,6 +195,9 @@ module {
   ///   insufficient funds); `message` describes the ledger error.
   /// - `#BadFee`: the supplied `expected_fee` does not match the actual
   ///   `allowance_fee`; the current value is returned in `expected_fee`.
+  ///
+  /// The call throws if the service cannot know if the transfer was
+  /// executed. Do not repeat it without checking the ledger.
   public type DepositResponse = {
     #Ok : { txid : Nat; credit_inc : Nat; credit : Int };
     #Err : {
@@ -230,15 +237,19 @@ module {
   ///   This is generally less than the requested `amount` because the
   ///   `withdrawal_fee` has been deducted.
   ///
-  /// On failure (`#Err`):
+  /// On failure (`#Err`), no tokens were moved and the credit is unchanged:
   /// - `#BadFee`: the supplied `expected_fee` does not match the actual
   ///   `withdrawal_fee`; the current value is returned in `expected_fee`.
   /// - `#CallLedgerError`: the downstream call to the ICRC-1 ledger
-  ///   failed with an async error; `message` describes it.
+  ///   failed with an async error, or the ledger refused the transfer;
+  ///   `message` describes the error.
   /// - `#InsufficientCredit`: the caller's credit balance for `token` is
   ///   below the requested `amount`.
   /// - `#AmountBelowMinimum`: the requested `amount` is not strictly
-  ///   greater than the sum of fees that would be deducted.
+  ///   greater than the `withdrawal_fee`.
+  ///
+  /// The call throws if the service cannot know if the transfer was
+  /// executed. Do not repeat it without checking the ledger.
   public type WithdrawResponse = {
     #Ok : {
       txid : Nat;
@@ -260,6 +271,11 @@ module {
   /// concurrency behaviour, async-error messages such as `"UnknownToken"`
   /// and `"InvalidSubaccount"`) is specified in the ICRC-84 standard
   /// document and is not repeated on the individual fields below.
+  ///
+  /// A service can assert `let _ : ICRC84 = self` to check its interface at
+  /// compile time. This does not work if it adds optional fields to an
+  /// argument record, which the standard allows. In that case compare the
+  /// did files instead: `didc check service.did icrc-84.did`.
   ///
   /// The member functions fall into the following categories:
   ///
