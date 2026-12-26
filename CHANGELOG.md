@@ -1,5 +1,12 @@
 # Icrc-84 changelog
 
+## Unreleased
+
+- Fix `toPrincipal`: return `null` instead of trapping if the length byte is 30 or 31
+- Update required `moc` version from `1.4.0` to `1.6.0`, which `core` `2.6.2` requires
+- Spec: use the same type names as the did file, fix a link
+- README: add installation, remove dfx
+
 ## 0.2.0
 
 - Bump `core` dependency from `2.5.0` to `2.6.2`

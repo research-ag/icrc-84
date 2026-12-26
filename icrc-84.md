@@ -130,7 +130,7 @@ If one of the specified `Token` in the vector is not supported by the service th
 Credit balances are private.
 The above method returns the balance of the caller.
 
-`tracked_deposit` field is [explained](#trackedbalance) below.
+`tracked_deposit` field is [explained](#tracked-balance) below.
 
 The service is not expected to distinguish non-existing users from existing ones with a credit balance of 0.
 If the caller is not known to the service,
@@ -150,7 +150,7 @@ Then the service queries the ICRC-1 ledger for the balance in the deposit accoun
 The second step is done via the following method.
 
 ```candid "Methods" +=
-  icrc84_notify : (NotifyArg) -> (NotifyResult);
+  icrc84_notify : (NotifyArg) -> (NotifyResponse);
 ```
 
 where
@@ -167,12 +167,14 @@ The service is free to expand this record with additional optional fields to inc
 The result type is as follows.
 
 ```candid "Type definitions" +=
-type NotifyResult = variant {
-  Ok : record {
-    deposit_inc : Amount;
-    credit_inc : Amount;
-    credit : int;
-  };
+type NotifyResult = record {
+  deposit_inc : Amount;
+  credit_inc : Amount;
+  credit : int;
+};
+
+type NotifyResponse = variant {
+  Ok : NotifyResult;
   Err : variant {
     CallLedgerError : record { message : text };
     NotAvailable : record { message : text };
@@ -324,7 +326,7 @@ Possible errors that can occur are:
 The user can initiate a withdrawal with the following method.
 
 ```candid "Methods" +=
-icrc84_withdraw : (WithdrawArgs) -> (WithdrawResult);
+icrc84_withdraw : (WithdrawArgs) -> (WithdrawResponse);
 ```
 
 with
@@ -352,7 +354,7 @@ then the call will throw the async error `canister_reject` with error message `"
 Otherwise, the following result type is returned.
 
 ```candid "Type definitions" +=
-type WithdrawResult = variant {
+type WithdrawResponse = variant {
   Ok : record {
     txid : nat;
     amount : Amount;

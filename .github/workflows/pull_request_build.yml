@@ -44,6 +44,13 @@ jobs:
           didc check example/actor.did icrc-84.did
           didc check icrc-84.did example/actor.did
 
+      - name: Check the interface in the spec against the did file
+        run: |
+          block() { awk -v start="\`\`\`candid \"$1\"" 'index($0, start) == 1 { on = 1; next } /^```/ { on = 0 } on' icrc-84.md; }
+          { block "Type definitions"; echo "service : () -> {"; block "Methods"; echo "}"; } > spec.did
+          didc check spec.did icrc-84.did
+          didc check icrc-84.did spec.did
+
   format:
     name: Check formatting
     runs-on: ubuntu-24.04
