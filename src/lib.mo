@@ -170,7 +170,10 @@ module {
   public type DepositArgs = {
     token : Principal;
     amount : Nat;
-    from : { owner : Principal; subaccount : ?Blob };
+    from : {
+      owner : Principal;
+      subaccount : ?Blob;
+    };
     expected_fee : ?Nat;
   };
 
@@ -199,7 +202,11 @@ module {
   /// The call throws if the service cannot know if the transfer was
   /// executed. Do not repeat it without checking the ledger.
   public type DepositResponse = {
-    #Ok : { txid : Nat; credit_inc : Nat; credit : Int };
+    #Ok : {
+      txid : Nat;
+      credit_inc : Nat;
+      credit : Int;
+    };
     #Err : {
       #AmountBelowMinimum : {};
       #CallLedgerError : { message : Text };
@@ -222,7 +229,10 @@ module {
   ///   token's `TokenInfo`; otherwise the call returns
   ///   `#Err(#BadFee)`. Pass `null` to skip the check.
   public type WithdrawArgs = {
-    to : { owner : Principal; subaccount : ?Blob };
+    to : {
+      owner : Principal;
+      subaccount : ?Blob;
+    };
     amount : Nat;
     token : Principal;
     expected_fee : ?Nat;
@@ -332,5 +342,4 @@ module {
     /// and `WithdrawResponse` for argument and outcome details.
     icrc84_withdraw : shared (WithdrawArgs) -> async WithdrawResponse;
   };
-
 };

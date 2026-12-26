@@ -64,8 +64,10 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Install prettier plugin
-        run: npm install --save-dev prettier prettier-plugin-motoko
+      - name: Install mops
+        uses: caffeinelabs/setup-mops@v1
 
-      - name: Run prettier check
-        run: npx prettier --check --plugin=prettier-plugin-motoko '**/*.{mo,json,md}'
+      - name: Check formatting
+        run: |
+          mops format --check
+          npx -y prettier@3 --check '**/*.{json,md}'

@@ -1,12 +1,11 @@
 import Runtime "mo:core/Runtime";
-
 import Lib "mo:icrc-84";
 
-// an actor file to test library ICRC84 against did declaration.
-// if it implements something differently from library type, it won't compile with an error about "_check" variable type
-// if it implements something differently from did file, github action would fail since produced did file won't match the original one
+// an actor file to test library ICRC84 against did declaration. if it implements something
+// differently from library type, it won't compile with an error about "_check" variable type if it
+// implements something differently from did file, github action would fail since produced did file
+// won't match the original one
 actor class Actor() = self {
-
   transient let _check : Lib.ICRC84 = self;
 
   public shared query func icrc84_supported_tokens() : async [Principal] { [] };

@@ -22,7 +22,6 @@ In the Motoko source file import the package as:
 
 ```motoko
 import ICRC84 "mo:icrc-84";
-
 ```
 
 ## Implementation
@@ -57,7 +56,6 @@ let canister : (
     custom_func : shared () -> async ();
   }
 ) = actor ("<canister id>" : Text);
-
 ```
 
 ### Examples
