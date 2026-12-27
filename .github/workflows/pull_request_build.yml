@@ -16,12 +16,15 @@ jobs:
       - name: Make sure moc is installed
         run: mops toolchain bin moc || mops toolchain use moc latest
 
+      - name: Check that there are no compiler warnings
+        run: mops check --locked $(git ls-files 'src/*.mo' 'test/*.mo') -- -Werror
+
       - name: Run mops tests
         run: mops test --locked
 
       - name: Build example actor
         working-directory: example
-        run: $(mops toolchain bin moc) $(mops sources) actor.mo --idl
+        run: $(mops toolchain bin moc) $(mops sources) -Werror actor.mo --idl
 
       - name: Get didc
         # Pinned: candid's "latest" release can be a candid_ui-only release without didc.
@@ -44,6 +47,13 @@ jobs:
           didc check example/actor.did icrc-84.did
           didc check icrc-84.did example/actor.did
 
+      - name: Check the interface in the spec against the did file
+        run: |
+          block() { awk -v start="\`\`\`candid \"$1\"" 'index($0, start) == 1 { on = 1; next } /^```/ { on = 0 } on' icrc-84.md; }
+          { block "Type definitions"; echo "service : () -> {"; block "Methods"; echo "}"; } > spec.did
+          didc check spec.did icrc-84.did
+          didc check icrc-84.did spec.did
+
   format:
     name: Check formatting
     runs-on: ubuntu-24.04
@@ -54,8 +64,10 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Install prettier plugin
-        run: npm install --save-dev prettier prettier-plugin-motoko
+      - name: Install mops
+        uses: caffeinelabs/setup-mops@v1
 
-      - name: Run prettier check
-        run: npx prettier --check --plugin=prettier-plugin-motoko '**/*.{mo,json,md}'
+      - name: Check formatting
+        run: |
+          mops format --check
+          npx -y prettier@3 --check '**/*.{json,md}'

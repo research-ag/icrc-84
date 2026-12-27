@@ -32,6 +32,8 @@ To get the decimals the user has to query the ICRC-1 ledger.
 ## Users
 
 Users are identified by their principal.
+The anonymous principal is not a user, because everybody can make calls with it.
+The service should reject calls to `icrc84_notify`, `icrc84_deposit` and `icrc84_withdraw` from the anonymous principal.
 
 ```candid "Type definitions" +=
 type User = principal;
@@ -90,7 +92,7 @@ It is charged for each withdrawal that a user makes and that results in a succes
 
 `allowance_fee` specifies the fee that is deducted when the user makes a deposit via allowance.
 The `allowance_fee` can but does not have to coincide with the transfer fee of the underlying ICRC-1 token.
-It is charged for each successful deposit via allowance.
+It is charged for each successful deposit via allowance, on top of the deposited amount.
 
 Note: The service will never make transfers of amount 0 on the ICRC-1 ledgers even though ICRC-1 technically allows them.
 This is true for consolidation of deposits, for drawing from allowances and for making withdrawals.
@@ -102,6 +104,33 @@ icrc84_token_info : (Token) -> (TokenInfo) query;
 ```
 
 If the specified `Token` is not supported by the service then the call will throw the async error `canister_reject` with error message `"UnknownToken"`.
+
+The service should not remove a token from the list of supported tokens while users have credit in it,
+because they could not withdraw that credit any more.
+
+## Errors
+
+The methods `icrc84_notify`, `icrc84_deposit` and `icrc84_withdraw` report errors in two ways.
+
+If the variant `Err` is returned then the call had no effect.
+The credit of the user is the same as before the call and no tokens were moved.
+In particular, credit that was deducted for a withdrawal has been returned.
+The user can safely make the call again.
+
+If the call throws an async error then there are two cases:
+
+- The error message is `"UnknownToken"` or `"InvalidSubaccount"`. The call had no effect.
+- Otherwise the outcome is unknown and tokens may have been moved.
+  This happens if a call to the ledger fails in a way that does not tell the service if the transfer was executed.
+  In this case the service must not return `Err` and must not return deducted credit
+  until it knows that the transfer was not executed.
+  How the service settles such a case is not specified by this standard.
+
+After an unknown outcome, or if the user did not receive a response,
+the user must not simply repeat a call to `icrc84_deposit` or `icrc84_withdraw`,
+because the transfer could then be made twice.
+The user should first look for the transfer on the ledger.
+A call to `icrc84_notify` can always be repeated.
 
 ## Credits
 
@@ -130,7 +159,7 @@ If one of the specified `Token` in the vector is not supported by the service th
 Credit balances are private.
 The above method returns the balance of the caller.
 
-`tracked_deposit` field is [explained](#trackedbalance) below.
+`tracked_deposit` field is [explained](#tracked-balance) below.
 
 The service is not expected to distinguish non-existing users from existing ones with a credit balance of 0.
 If the caller is not known to the service,
@@ -150,7 +179,7 @@ Then the service queries the ICRC-1 ledger for the balance in the deposit accoun
 The second step is done via the following method.
 
 ```candid "Methods" +=
-  icrc84_notify : (NotifyArg) -> (NotifyResult);
+  icrc84_notify : (NotifyArg) -> (NotifyResponse);
 ```
 
 where
@@ -167,12 +196,14 @@ The service is free to expand this record with additional optional fields to inc
 The result type is as follows.
 
 ```candid "Type definitions" +=
-type NotifyResult = variant {
-  Ok : record {
-    deposit_inc : Amount;
-    credit_inc : Amount;
-    credit : int;
-  };
+type NotifyResult = record {
+  deposit_inc : Amount;
+  credit_inc : Amount;
+  credit : int;
+};
+
+type NotifyResponse = variant {
+  Ok : NotifyResult;
   Err : variant {
     CallLedgerError : record { message : text };
     NotAvailable : record { message : text };
@@ -194,7 +225,12 @@ The additional text error message returned with `NotAvailable` is not specified 
 If the downstream call succeeds then the method will return the `Ok` record.
 
 The `deposit_inc` field is the incremental deposit amount that was detected relative to the last known deposit balance.
-If no new deposit was detected then a zero value is returned.
+If no new deposit was detected then the `Ok` record is returned with a zero value.
+
+A balance in the deposit account that is not greater than the `deposit_fee` cannot be consolidated.
+It is not detected as a deposit: `deposit_inc` and `credit_inc` are zero and the tracked deposit balance does not change.
+The tokens stay in the deposit account.
+They are detected together with a later deposit once the balance is greater than the `deposit_fee`.
 
 Calls to notify are not idempotent.
 If the user makes one deposit transfer and then calls `notify` twice (with no additional transfer between the two calls to `notify`)
@@ -241,7 +277,7 @@ For example, say a deposit flow has been interrupted during the notification ste
 The user does not know if the attempted call to `notify` has gone through or not.
 Then the user can query the ledger to obtain the balance in the deposit account
 and can query the service to obtain the known deposit balance.
-If they differ then the user must call `notify` again.
+If they differ, and the balance on the ledger is greater than the `deposit_fee`, then the user must call `notify` again.
 
 Of course, the user can call `notify` directly but the two query calls are considered cheaper and faster.
 Hence `tracked_deposit` is provided in the query method.
@@ -282,15 +318,26 @@ type Account = record {
 ```
 
 `token` is the Token that is being deposited.
-`amount` is the amount that is to be drawn from the allowance into the service.
-Any ledger transfer fees will be added on the user account's side.
+`amount` is the amount that is to be credited to the user.
+The `allowance_fee` is added on the side of the `from` account, which pays `amount + allowance_fee` in total.
+This includes the transfer fee of the ledger.
+Hence, the allowance and the balance of the `from` account must each be at least `amount + allowance_fee`.
 `from` is the ICRC-1 account from which the funds are to be drawn via allowance.
-`expected_fee` should be equal to the `deposit_fee` from the token's `TokenInfo` or else the call will fail.
+`expected_fee`, if specified, must be equal to the `allowance_fee` from the token's `TokenInfo` or else the call will fail.
+
+If the specified `Token` is not supported by the service then the call will throw the async error `canister_reject` with error message `"UnknownToken"`.
+
+If the `Subaccount` in `from` is specified and is not 32 bytes long
+then the call will throw the async error `canister_reject` with error message `"InvalidSubaccount"`.
+
+The `from` account must be external to the service.
+It can belong to somebody else than the caller, but its `owner` must not be the principal of the service, with any subaccount.
+The service must check this before it calls the ledger, and return `TransferError` if `from` is one of its own accounts.
 
 If successful, the call returns:
 
 - the ICRC-1 ledger txid of the transfer that happened
-- the incremental credit that resulted out of this call
+- the incremental credit that resulted out of this call, which is equal to `amount`
 - the absolute credit balance after the incremental credit has been applied
 
 ```candid "Type definitions" +=
@@ -313,18 +360,22 @@ type DepositResult = record {
 
 Possible errors that can occur are:
 
-- the amount can be lower than the fees
+- the amount can be zero or lower than a minimum set by the service (AmountBelowMinimum)
 - the ICRC-1 ledger may not support ICRC-2 (CallLedgerError)
 - the inter-canister call to the ICRC-2 ledger can fail entirely (CallLedgerError)
 - the call can go through but the transfer can fail (TransferError)
-- the supplied `expected_fee` can differ from the real fee (BadFee)
+- the `from` account can belong to the service (TransferError)
+- the supplied `expected_fee` can differ from the `allowance_fee` (BadFee)
+
+If the inter-canister call fails and the service cannot know if the transfer was executed
+then the call throws as described in section [Errors](#errors).
 
 ## Withdrawal
 
 The user can initiate a withdrawal with the following method.
 
 ```candid "Methods" +=
-icrc84_withdraw : (WithdrawArgs) -> (WithdrawResult);
+icrc84_withdraw : (WithdrawArgs) -> (WithdrawResponse);
 ```
 
 with
@@ -342,17 +393,17 @@ The `WithdrawArgs` record specifies
 the `Token` to be withdrawn,
 the destination account
 and the `Amount` to be taken from the caller's credits.
-`expected_fee` should be equal to the `withdrawal_fee` from the token's `TokenInfo` or else the call will fail.
+`expected_fee`, if specified, must be equal to the `withdrawal_fee` from the token's `TokenInfo` or else the call will fail.
 
 If the specified `Token` is not supported by the service then the call will throw the async error `canister_reject` with error message `"UnknownToken"`.
 
-If the specified `Subaccount` is not 32 bytes long
+If the `Subaccount` in `to` is specified and is not 32 bytes long
 then the call will throw the async error `canister_reject` with error message `"InvalidSubaccount"`.
 
 Otherwise, the following result type is returned.
 
 ```candid "Type definitions" +=
-type WithdrawResult = variant {
+type WithdrawResponse = variant {
   Ok : record {
     txid : nat;
     amount : Amount;
@@ -368,10 +419,12 @@ type WithdrawResult = variant {
 
 If the user's credit is below the requested `Amount` then `Err = InsufficientCredit` is returned.
 
-If the requested `Amount` is smaller than the fees then `Err = AmountBelowMinimum` is returned.
+If the requested `Amount` is not greater than the `withdrawal_fee` then `Err = AmountBelowMinimum` is returned.
 
-If the downstream call to the ICRC-1 ledger fails with an async error then `Err = CallLedgerError` is returned.
-The accompanying text message should indicate the actual async error that happened.
+If the downstream call to the ICRC-1 ledger fails with an async error, and the transfer was certainly not executed, then `Err = CallLedgerError` is returned.
+The same error is returned if the ledger refuses the transfer.
+The accompanying text message should indicate the actual error that happened.
+If the service cannot know if the transfer was executed then the call throws as described in section [Errors](#errors).
 
 If the supplied `expected_fee` does not match the real fee then `Err = BadFee` is returned.
 
@@ -380,6 +433,18 @@ It contains the `txid` on the underlying ICRC-1 ledger of the withdrawal transfe
 It contains the `Amount` that was actually received by the user.
 In general, this `Amount` will differ from the requested amount
 because `withdrawal_fee` was deducted.
+
+## Detecting support
+
+A service that supports [ICRC-10](https://github.com/dfinity/ICRC/blob/main/ICRCs/ICRC-10/ICRC-10.md) should include the following record in the response of `icrc10_supported_standards`,
+so that wallets and other services can detect that it implements this standard.
+
+```candid
+record {
+  name = "ICRC-84";
+  url = "https://github.com/research-ag/icrc-84";
+}
+```
 
 ## FAQ
 

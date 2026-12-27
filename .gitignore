@@ -1,5 +1,4 @@
 .mops/
-.dfx/
 .icp/
 .agents/
 build/
@@ -7,5 +6,3 @@ node_modules/
 package.json
 package-lock.json
 skills-lock.json
-dfx.json
-icp.yaml

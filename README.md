@@ -9,16 +9,31 @@ ICRC standard for deposits and withdrawals from financial services
 
 The specification can be found [here](https://github.com/research-ag/icrc-84/blob/main/icrc-84.md)
 
+## Installation
+
+You need [mops](https://mops.one). In your project directory run:
+
+```bash
+mops add icrc-84
+
+```
+
+In the Motoko source file import the package as:
+
+```motoko
+import ICRC84 "mo:icrc-84";
+```
+
 ## Implementation
 
 The module currently contains:
 
 ### Conversion functions
 
-The functions to embed a Principal to and from an ICRC-1 subaccount (32 bytes) are:
+The functions to embed a Principal into an ICRC-1 subaccount (32 bytes) and to get it back are:
 
 - `toSubaccount : Principal -> Subaccount`
-- `toPrincipal : Subaccount -> ?Principal`
+- `toPrincipal : Subaccount -> ?Principal`, returns `null` if the subaccount does not contain a principal
 
 ### Argument and return types
 
@@ -41,23 +56,15 @@ let canister : (
     custom_func : shared () -> async ();
   }
 ) = actor ("<canister id>" : Text);
-
 ```
 
 ### Examples
 
-Examples can be built with:
+The [example](https://github.com/research-ag/icrc-84/blob/main/example/actor.mo) shows how to check at compile time that an actor implements the standard. Build it with [icp-cli](https://github.com/dfinity/icp-cli):
 
 ```bash
 cd example
-dfx build --check
-
-```
-
-or
-
-```bash
-cd example
+mops install
 icp build
 
 ```
