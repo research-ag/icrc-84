@@ -330,6 +330,10 @@ If the specified `Token` is not supported by the service then the call will thro
 If the `Subaccount` in `from` is specified and is not 32 bytes long
 then the call will throw the async error `canister_reject` with error message `"InvalidSubaccount"`.
 
+The `from` account must be external to the service.
+It can belong to somebody else than the caller, but its `owner` must not be the principal of the service, with any subaccount.
+The service must check this before it calls the ledger, and return `TransferError` if `from` is one of its own accounts.
+
 If successful, the call returns:
 
 - the ICRC-1 ledger txid of the transfer that happened
@@ -360,6 +364,7 @@ Possible errors that can occur are:
 - the ICRC-1 ledger may not support ICRC-2 (CallLedgerError)
 - the inter-canister call to the ICRC-2 ledger can fail entirely (CallLedgerError)
 - the call can go through but the transfer can fail (TransferError)
+- the `from` account can belong to the service (TransferError)
 - the supplied `expected_fee` can differ from the `allowance_fee` (BadFee)
 
 If the inter-canister call fails and the service cannot know if the transfer was executed

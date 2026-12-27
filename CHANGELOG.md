@@ -7,6 +7,7 @@
 - Spec: use the same type names as the did file, fix a link
 - Spec: define what an error means for the tokens and the credit of the user, and what to do if the outcome is unknown
 - Spec: `icrc84_deposit` credits `amount`, charges the `allowance_fee` on top and compares `expected_fee` with it
+- Spec: the `from` account of `icrc84_deposit` must be external to the service
 - Spec: define the behaviour for the anonymous principal, deposits not greater than the fee and invalid `from` subaccounts
 - Spec: advise against removing tokens in which users have credit, recommend an ICRC-10 entry
 - README: add installation, remove dfx

@@ -163,7 +163,9 @@ module {
   ///   subaccount `toSubaccount(caller)`. The `subaccount` in `from`, if
   ///   present, must be exactly 32 bytes long; otherwise the service
   ///   rejects the call with the async error `canister_reject` and message
-  ///   `"InvalidSubaccount"`.
+  ///   `"InvalidSubaccount"`. The `owner` must not be the service itself;
+  ///   otherwise the call returns `#Err(#TransferError)` without a call to
+  ///   the ledger.
   /// - `expected_fee`: must equal the current `allowance_fee` from the
   ///   token's `TokenInfo`; otherwise the call returns
   ///   `#Err(#BadFee)`. Pass `null` to skip the check.
@@ -195,7 +197,8 @@ module {
   ///   call trapped); `message` describes the async error.
   /// - `#TransferError`: the call went through but the ICRC-2
   ///   `transfer_from` was rejected (e.g. insufficient allowance or
-  ///   insufficient funds); `message` describes the ledger error.
+  ///   insufficient funds); `message` describes the ledger error. Also if
+  ///   the `from` account belongs to the service.
   /// - `#BadFee`: the supplied `expected_fee` does not match the actual
   ///   `allowance_fee`; the current value is returned in `expected_fee`.
   ///
